@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bitcoin Supply Dynamics</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@300;400;500&display=swap');
+
+:root {
+  --bg:      #060a12;
+  --surface: #0b1220;
+  --border:  #152030;
+  --grid:    #0e1a28;
+  --reward:  #f7931a;
+  --supply:  #06d6a0;
+  --text-dim:    #1e2d3d;
+  --text-muted:  #3d5264;
+  --text:        #6a88a0;
+  --text-bright: #a8c0d0;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  background: var(--bg);
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--text);
+  min-height: 100vh;
+  padding: 22px 24px 18px;
+  overflow-x: hidden;
+}
+
+header { margin-bottom: 15px; }
+
+h1 {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 26px;
+  color: var(--text-bright);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.tagline {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  letter-spacing: 0.12em;
+  margin-top: 5px;
+  text-transform: uppercase;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-bottom: 12px;
+}
+
+.ctrl {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cdot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.clabel {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: var(--text-muted);
+}
+
+.bgrp { display: flex; border: 1px solid var(--border); }
+
+.btn {
+  background: none;
+  border: none;
+  border-right: 1px solid var(--border);
+  padding: 3px 9px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background .12s, color .12s;
+}
+.btn:last-child { border-right: none; }
+.btn.on  { background: var(--border); color: var(--text-bright); }
+.btn:hover:not(.on) { color: var(--text); background: rgba(255,255,255,.025); }
+
+.sep { width: 1px; height: 18px; background: var(--border); }
+
+#chart-wrap {
+  position: relative;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  user-select: none;
+}
+
+#chart { display: block; width: 100%; }
+
+.ax text { font-family: 'JetBrains Mono', monospace; font-size: 9px; }
+.ax path, .ax line { stroke: var(--border); }
+
+.ax-reward text { fill: var(--reward); opacity: .7; }
+.ax-reward .domain, .ax-reward line { stroke: var(--reward); opacity: .25; }
+
+.ax-supply text { fill: var(--supply); opacity: .7; }
+.ax-supply .domain, .ax-supply line { stroke: var(--supply); opacity: .25; }
+
+.ax-x text { fill: var(--text-muted); }
+.ax-x .domain, .ax-x line { stroke: var(--border); }
+
+#tt {
+  position: absolute;
+  background: rgba(6,10,18,.97);
+  border: 1px solid var(--border);
+  padding: 9px 13px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .08s;
+  font-size: 10px;
+  line-height: 1.85;
+  white-space: nowrap;
+  z-index: 20;
+}
+#tt.show { opacity: 1; }
+.tt-hd {
+  color: var(--text-bright);
+  font-size: 11px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 5px;
+  letter-spacing: .04em;
+}
+.tt-row { display: flex; align-items: center; gap: 7px; color: var(--text-muted); }
+.tt-row .v { margin-left: auto; color: var(--text); padding-left: 14px; }
+
+.status {
+  margin-top: 9px;
+  font-size: 9px;
+  letter-spacing: .08em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+}
+
+/* ── Fact boxes ── */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.fact {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 14px 16px 13px;
+  position: relative;
+  overflow: hidden;
+}
+
+.fact::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+}
+.fact.c-supply::before { background: var(--supply); opacity: .5; }
+.fact.c-reward::before { background: var(--reward); opacity: .5; }
+
+.fact-label {
+  font-size: 8.5px;
+  text-transform: uppercase;
+  letter-spacing: .13em;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+
+.fact-duration {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: .04em;
+  line-height: 1;
+  margin-bottom: 5px;
+}
+.fact.c-supply .fact-duration { color: var(--supply); }
+.fact.c-reward .fact-duration { color: var(--reward); }
+
+.fact-unit {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.fact-dates {
+  font-size: 9px;
+  color: var(--text-dim);
+  letter-spacing: .06em;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  margin-top: 4px;
+  line-height: 1.7;
+}
+
+.fact-dates span {
+  color: var(--text-muted);
+}
+
+@media (max-width: 800px) {
+  .facts { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 500px) {
+  .facts { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Bitcoin Supply Dynamics</h1>
+  <p class="tagline">Block Reward &amp; Supply Mined · Genesis 2009 → Final Coin ~2140</p>
+</header>
+
+<div class="controls">
+  <div class="ctrl">
+    <span class="cdot" style="background:var(--reward)"></span>
+    <span class="clabel">Block Reward · Linear</span>
+  </div>
+  <span class="sep"></span>
+  <div class="ctrl">
+    <span class="cdot" style="background:var(--supply)"></span>
+    <span class="clabel">Supply Mined</span>
+    <div class="bgrp">
+      <button class="btn on" id="sp-log" onclick="setYSup('log')">Log</button>
+      <button class="btn"    id="sp-lin" onclick="setYSup('linear')">Lin</button>
+    </div>
+  </div>
+  <span class="sep"></span>
+  <div class="ctrl">
+    <span class="clabel">Time Axis</span>
+    <div class="bgrp">
+      <button class="btn"    id="x-lin" onclick="setX('linear')">Linear</button>
+      <button class="btn on" id="x-log" onclick="setX('log')">Log</button>
+    </div>
+  </div>
+</div>
+
+<div id="chart-wrap">
+  <div id="tt">
+    <div class="tt-hd" id="tt-date">—</div>
+    <div class="tt-row">
+      <span class="cdot" style="background:var(--supply)"></span>
+      Supply Mined
+      <span class="v" id="tt-sup">—</span>
+    </div>
+    <div class="tt-row">
+      <span class="cdot" style="background:var(--supply);opacity:.4"></span>
+      Bitcoins Mined
+      <span class="v" id="tt-btc">—</span>
+    </div>
+    <div class="tt-row">
+      <span class="cdot" style="background:var(--reward)"></span>
+      Block Reward
+      <span class="v" id="tt-rew">—</span>
+    </div>
+  </div>
+  <svg id="chart"></svg>
+</div>
+
+<div class="status" id="status-text">
+  Block reward &amp; supply calculated mathematically · Projected to ~2140
+</div>
+
+<div class="facts">
+  <div class="fact c-supply">
+    <div class="fact-label">Genesis → 1,000,000 BTC mined</div>
+    <div class="fact-duration" id="fb1-dur">—</div>
+    <div class="fact-unit" id="fb1-unit"></div>
+    <div class="fact-dates" id="fb1-dates"></div>
+  </div>
+  <div class="fact c-supply">
+    <div class="fact-label">Genesis → 20,000,000 BTC mined</div>
+    <div class="fact-duration" id="fb2-dur">—</div>
+    <div class="fact-unit" id="fb2-unit"></div>
+    <div class="fact-dates" id="fb2-dates"></div>
+  </div>
+  <div class="fact c-reward">
+    <div class="fact-label">20,000,000 → 20,900,000 BTC mined</div>
+    <div class="fact-duration" id="fb3-dur">—</div>
+    <div class="fact-unit" id="fb3-unit"></div>
+    <div class="fact-dates" id="fb3-dates"></div>
+  </div>
+  <div class="fact c-reward">
+    <div class="fact-label">20,900,000 → 21,000,000 BTC mined</div>
+    <div class="fact-duration" id="fb4-dur">—</div>
+    <div class="fact-unit" id="fb4-unit"></div>
+    <div class="fact-dates" id="fb4-dates"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+// ── Constants ──────────────────────────────────────────────────────
+
+const GENESIS          = Date.UTC(2009, 0, 3);
+const END_DATE         = Date.UTC(2140, 6, 1);
+const MAX_SUPPLY       = 21_000_000;
+const BLOCKS_PER_EPOCH = 210_000;
+const MS_PER_BLOCK     = 10 * 60 * 1000;
+const MS_PER_EPOCH     = BLOCKS_PER_EPOCH * MS_PER_BLOCK;
+
+// Build complete halving epoch table
+function buildEpochs() {
+  const out = [];
+  let reward = 50;
+  for (let i = 0; i < 34; i++) {
+    const t = GENESIS + i * MS_PER_EPOCH;
+    if (t > END_DATE) break;
+    out.push({ t, reward, epochIndex: i });
+    reward /= 2;
+  }
+  return out;
+}
+const EPOCHS = buildEpochs();
+
+// Halving labels for markers (skip genesis)
+const HALVING_LABELS = EPOCHS.slice(1).map((ep, i) => ({
+  t: ep.t,
+  label: 'Halving #' + (i + 1)
+}));
+
+// ── Math ─────────────────────────────────────────────────────────
+
+function getReward(t) {
+  for (let i = EPOCHS.length - 1; i >= 0; i--)
+    if (t >= EPOCHS[i].t) return EPOCHS[i].reward;
+  return 50;
+}
+
+function getSupplyPct(t) {
+  let supply = 0;
+  for (let i = 0; i < EPOCHS.length; i++) {
+    const start = EPOCHS[i].t;
+    const end   = i < EPOCHS.length - 1 ? EPOCHS[i + 1].t : END_DATE;
+    if (t <= start) break;
+    supply += (Math.min(t, end) - start) / MS_PER_BLOCK * EPOCHS[i].reward;
+  }
+  return Math.min(supply / MAX_SUPPLY * 100, 100);
+}
+
+// ── Data ─────────────────────────────────────────────────────────
+
+function genData() {
+  const WEEK = 7 * 864e5;
+  const arr  = [];
+  for (let t = GENESIS; t < END_DATE; t += WEEK) {
+    arr.push({ t, reward: getReward(t), supplyPct: getSupplyPct(t) });
+  }
+  arr.push({ t: END_DATE, reward: 0, supplyPct: 100 });
+  return arr;
+}
+
+const DATA = genData();
+
+// ── State ────────────────────────────────────────────────────────
+
+let xType    = 'log';
+let ySupType = 'log';
+
+// ── SVG setup ───────────────────────────────────────────────────
+
+const wrap = document.getElementById('chart-wrap');
+const svg  = d3.select('#chart');
+const M    = { top: 42, right: 80, bottom: 36, left: 78 };
+let W, H, cW, cH;
+
+function resize() {
+  W  = wrap.clientWidth;
+  H  = Math.max(380, Math.min(580, window.innerHeight * 0.62));
+  cW = W - M.left - M.right;
+  cH = H - M.top  - M.bottom;
+  svg.attr('height', H);
+  clipRect.attr('width', cW).attr('height', cH);
+  ovRect.attr('width', cW).attr('height', cH);
+}
+
+const defs    = svg.append('defs');
+const clipRect = defs.append('clipPath').attr('id','clip').append('rect');
+
+const root   = svg.append('g').attr('transform', `translate(${M.left},${M.top})`);
+const gGrid  = root.append('g');
+const gHalvL = root.append('g').attr('clip-path','url(#clip)');
+const gLines = root.append('g').attr('clip-path','url(#clip)');
+const gHalvT = root.append('g');
+const gXAx   = root.append('g').attr('class','ax ax-x');
+const gYRew  = root.append('g').attr('class','ax ax-reward');
+const gYSup  = root.append('g').attr('class','ax ax-supply');
+
+// Axis unit labels
+const lblRew = svg.append('text').style('font-family','JetBrains Mono,monospace').style('font-size','9px').attr('fill','var(--reward)').style('opacity','.5').text('BTC');
+const lblSup = svg.append('text').style('font-family','JetBrains Mono,monospace').style('font-size','9px').attr('fill','var(--supply)').style('opacity','.5').text('%');
+
+// Crosshair + dot
+const gCross = root.append('g').style('pointer-events','none');
+const crossV = gCross.append('line')
+  .attr('stroke','rgba(255,255,255,.07)')
+  .attr('stroke-width',1);
+const supDot = gCross.append('circle')
+  .attr('r', 4.5)
+  .attr('fill','var(--supply)')
+  .attr('stroke','#060a12')
+  .attr('stroke-width', 2)
+  .style('display','none');
+
+const ovRect = root.append('rect').attr('fill','transparent').style('cursor','crosshair');
+
+// ── Scales ───────────────────────────────────────────────────────
+
+let xScale, yRew, ySup;
+
+function buildX() {
+  if (xType === 'log') {
+    xScale = d3.scaleLog().domain([GENESIS, END_DATE]).range([0, cW]);
+  } else {
+    xScale = d3.scaleLinear().domain([GENESIS, END_DATE]).range([0, cW]);
+  }
+}
+
+function buildY() {
+  yRew = d3.scaleLinear().domain([0, 54]).range([cH, 0]);
+
+  if (ySupType === 'log') {
+    ySup = d3.scaleLog().domain([0.0005, 105]).range([cH, 0]).clamp(true);
+  } else {
+    ySup = d3.scaleLinear().domain([0, 105]).range([cH, 0]);
+  }
+}
+
+// ── Axes ─────────────────────────────────────────────────────────
+
+function yearTicks(scale, max) {
+  max = max || 14;
+  const yrs = d3.range(2009, 2141).map(y => Date.UTC(y, 0, 1));
+  const vis = yrs.filter(t => {
+    try { const px = scale(t); return isFinite(px) && px >= 0 && px <= cW; }
+    catch { return false; }
+  });
+  let step = 1;
+  while (vis.filter((_,i) => i % step === 0).length > max) step++;
+  return vis.filter((_,i) => i % step === 0);
+}
+
+function drawAxes() {
+  gXAx.attr('transform', `translate(0,${cH})`)
+    .call(d3.axisBottom(xScale)
+      .tickValues(yearTicks(xScale, 13))
+      .tickFormat(t => new Date(t).getUTCFullYear())
+      .tickSize(4));
+
+  gYRew.call(d3.axisLeft(yRew).ticks(7)
+    .tickFormat(d => {
+      if (d === 0)   return '0';
+      if (d < 0.001) return d.toExponential(0) + '₿';
+      if (d < 1)     return d + '₿';
+      return d + '₿';
+    })
+    .tickSize(4));
+
+  gYSup.attr('transform', `translate(${cW},0)`)
+    .call(d3.axisRight(ySup).ticks(6)
+      .tickFormat(d => {
+        if (d >= 10)  return d.toFixed(0) + '%';
+        if (d >= 1)   return d.toFixed(1) + '%';
+        if (d >= 0.1) return d.toFixed(2) + '%';
+        return d.toFixed(3) + '%';
+      })
+      .tickSize(4));
+
+  gGrid.call(d3.axisLeft(yRew).ticks(7).tickSize(-cW).tickFormat(''));
+  gGrid.selectAll('.domain').remove();
+  gGrid.selectAll('line').attr('stroke','var(--grid)').attr('stroke-width',1);
+
+  lblRew.attr('x', M.left - 62).attr('y', M.top - 7);
+  lblSup.attr('x', M.left + cW + 14).attr('y', M.top - 7);
+}
+
+// ── Lines ────────────────────────────────────────────────────────
+
+const pathRew = gLines.append('path').attr('fill','none').attr('stroke','var(--reward)').attr('stroke-width',1.7).attr('stroke-linejoin','round');
+const pathSup = gLines.append('path').attr('fill','none').attr('stroke','var(--supply)').attr('stroke-width',1.7).attr('stroke-linejoin','round');
+
+function px(scale, v) {
+  try { const r = scale(v); return isFinite(r) ? r : NaN; }
+  catch { return NaN; }
+}
+
+function drawLines() {
+  const lRew = d3.line()
+    .defined(d => isFinite(px(xScale, d.t)))
+    .x(d => px(xScale, d.t))
+    .y(d => yRew(d.reward))
+    .curve(d3.curveStepAfter);
+
+  const lSup = d3.line()
+    .defined(d => {
+      if (ySupType === 'log' && d.supplyPct < 0.001) return false;
+      return isFinite(px(xScale, d.t)) && isFinite(px(ySup, d.supplyPct));
+    })
+    .x(d => px(xScale, d.t))
+    .y(d => px(ySup, d.supplyPct))
+    .curve(d3.curveMonotoneX);
+
+  pathRew.attr('d', lRew(DATA));
+  pathSup.attr('d', lSup(DATA));
+}
+
+// ── Halvings ─────────────────────────────────────────────────────
+
+function drawHalvings() {
+  gHalvL.selectAll('*').remove();
+  gHalvT.selectAll('*').remove();
+
+  // Collect visible x positions to avoid label crowding
+  const visibleXs = [];
+
+  HALVING_LABELS.forEach(ep => {
+    let x;
+    try { x = px(xScale, ep.t); } catch { return; }
+    if (!isFinite(x) || x < 0 || x > cW) return;
+
+    gHalvL.append('line')
+      .attr('x1', x).attr('x2', x)
+      .attr('y1', 0).attr('y2', cH)
+      .attr('stroke','rgba(100,160,200,.11)')
+      .attr('stroke-width',1)
+      .attr('stroke-dasharray','3,5');
+
+    const minGap = 48;
+    const crowded = visibleXs.some(vx => Math.abs(vx - x) < minGap);
+    if (!crowded) {
+      visibleXs.push(x);
+      gHalvT.append('text')
+        .attr('x', M.left + x + 4)
+        .attr('y', M.top - 8)
+        .attr('fill','rgba(100,160,200,.27)')
+        .style('font-family','JetBrains Mono,monospace')
+        .style('font-size','8px')
+        .style('letter-spacing','.06em')
+        .text(ep.label);
+    }
+  });
+}
+
+// ── Tooltip ──────────────────────────────────────────────────────
+
+const ttEl    = document.getElementById('tt');
+const ttDate  = document.getElementById('tt-date');
+const ttSupTx = document.getElementById('tt-sup');
+const ttRewTx = document.getElementById('tt-rew');
+const bisT    = d3.bisector(d => d.t).left;
+
+function fmtReward(r) {
+  if (r <= 0)    return '0 ₿';
+  if (r < 1e-7)  return r.toExponential(3) + ' ₿';
+  if (r < 0.001) return r.toFixed(7) + ' ₿';
+  if (r < 1)     return r.toFixed(5) + ' ₿';
+  return r + ' ₿';
+}
+
+ovRect
+  .on('mousemove', function(event) {
+    const [mx] = d3.pointer(event);
+    if (mx < 0 || mx > cW) {
+      ttEl.classList.remove('show');
+      crossV.attr('x1',-999).attr('x2',-999);
+      supDot.style('display','none');
+      return;
+    }
+
+    let t;
+    try { t = +xScale.invert(mx); } catch { return; }
+    if (!isFinite(t) || t < GENESIS) return;
+
+    const i  = bisT(DATA, t, 1);
+    const d0 = DATA[i - 1];
+    const d1 = DATA[i];
+    const d  = (!d1 || Math.abs(t - d0.t) <= Math.abs(t - d1.t)) ? d0 : d1;
+    if (!d) return;
+
+    crossV.attr('x1', mx).attr('x2', mx).attr('y1', 0).attr('y2', cH);
+
+    // Dot on supply line at the snapped data point x
+    const dotX = px(xScale, d.t);
+    const dotY = (ySupType === 'log' && d.supplyPct < 0.001)
+      ? NaN
+      : px(ySup, Math.min(d.supplyPct, 100));
+
+    if (isFinite(dotX) && isFinite(dotY)) {
+      supDot.attr('cx', dotX).attr('cy', dotY).style('display', null);
+    } else {
+      supDot.style('display','none');
+    }
+
+    // Tooltip text
+    const yr = new Date(d.t).getUTCFullYear();
+    ttDate.textContent = yr > new Date().getUTCFullYear()
+      ? 'Est. ' + yr
+      : new Date(d.t).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' });
+
+    ttSupTx.textContent = d.supplyPct >= 99.9995
+      ? '≈ 100.000 %'
+      : d.supplyPct.toFixed(3) + ' %';
+
+    const btcMined = d.supplyPct / 100 * MAX_SUPPLY;
+    document.getElementById('tt-btc').textContent =
+      btcMined.toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ₿';
+
+    ttRewTx.textContent = fmtReward(d.reward);
+
+    ttEl.classList.add('show');
+
+    const outerRect = wrap.getBoundingClientRect();
+    let tx = event.clientX - outerRect.left + 16;
+    let ty = event.clientY - outerRect.top  - 10;
+    const ttW = ttEl.offsetWidth  || 195;
+    const ttH = ttEl.offsetHeight || 82;
+    if (tx + ttW > W - 6)  tx = event.clientX - outerRect.left - ttW - 12;
+    if (ty + ttH > H - 6)  ty = event.clientY - outerRect.top  - ttH - 4;
+    if (ty < 4) ty = 4;
+    ttEl.style.left = tx + 'px';
+    ttEl.style.top  = ty + 'px';
+  })
+  .on('mouseleave', () => {
+    ttEl.classList.remove('show');
+    crossV.attr('x1',-999).attr('x2',-999);
+    supDot.style('display','none');
+  });
+
+// ── Toggles ──────────────────────────────────────────────────────
+
+function setYSup(type) {
+  ySupType = type;
+  document.getElementById('sp-log').classList.toggle('on', type === 'log');
+  document.getElementById('sp-lin').classList.toggle('on', type === 'linear');
+  buildY(); drawAxes(); drawLines();
+}
+
+function setX(type) {
+  xType = type;
+  document.getElementById('x-lin').classList.toggle('on', type === 'linear');
+  document.getElementById('x-log').classList.toggle('on', type === 'log');
+  buildX(); drawAxes(); drawLines(); drawHalvings();
+}
+
+// ── Fact Boxes ───────────────────────────────────────────────────
+
+function dateForBTC(targetBTC) {
+  // Returns ms timestamp when cumulative supply reaches targetBTC
+  let cumulative = 0;
+  for (let i = 0; i < EPOCHS.length; i++) {
+    const epochBlocks   = BLOCKS_PER_EPOCH;
+    const epochSupply   = epochBlocks * EPOCHS[i].reward;
+    const nextCumul     = cumulative + epochSupply;
+    if (targetBTC <= nextCumul) {
+      const needed       = targetBTC - cumulative;
+      const blocksNeeded = needed / EPOCHS[i].reward;
+      return EPOCHS[i].t + blocksNeeded * MS_PER_BLOCK;
+    }
+    cumulative = nextCumul;
+  }
+  return END_DATE;
+}
+
+function durParts(ms) {
+  const totalDays = ms / 864e5;
+  const years     = Math.floor(totalDays / 365.25);
+  const remDays   = totalDays - years * 365.25;
+  const months    = Math.floor(remDays / 30.44);
+  const days      = Math.round(remDays - months * 30.44);
+  return { years, months, days, totalDays };
+}
+
+function fmtDate(ms) {
+  const d = new Date(ms);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function fmtDurLabel(p) {
+  const parts = [];
+  if (p.years  > 0) parts.push(p.years  + (p.years  === 1 ? ' year'  : ' years'));
+  if (p.months > 0) parts.push(p.months + (p.months === 1 ? ' month' : ' months'));
+  if (p.days   > 0 && p.years === 0) parts.push(p.days + (p.days === 1 ? ' day' : ' days'));
+  return parts.join(', ');
+}
+
+function populateFacts() {
+  const t0   = GENESIS;
+  const t1M  = dateForBTC(1_000_000);
+  const t20M = dateForBTC(20_000_000);
+  const t20_9M = dateForBTC(20_900_000);
+
+  // Box 1: Genesis → 1M
+  const p1 = durParts(t1M - t0);
+  document.getElementById('fb1-dur').textContent  = p1.years > 0 ? p1.years : Math.round(p1.totalDays);
+  document.getElementById('fb1-unit').textContent = p1.years > 0 ? fmtDurLabel(p1) : Math.round(p1.totalDays) + ' days';
+  document.getElementById('fb1-dates').innerHTML  =
+    `<span>From</span> ${fmtDate(t0)}<br><span>To</span> ${fmtDate(t1M)}`;
+
+  // Box 2: Genesis → 20M
+  const p2 = durParts(t20M - t0);
+  document.getElementById('fb2-dur').textContent  = p2.years;
+  document.getElementById('fb2-unit').textContent = fmtDurLabel(p2);
+  document.getElementById('fb2-dates').innerHTML  =
+    `<span>From</span> ${fmtDate(t0)}<br><span>To</span> ${fmtDate(t20M)}`;
+
+  // Box 3: 20M → 20.9M
+  const p3 = durParts(t20_9M - t20M);
+  document.getElementById('fb3-dur').textContent  = p3.years;
+  document.getElementById('fb3-unit').textContent = fmtDurLabel(p3);
+  document.getElementById('fb3-dates').innerHTML  =
+    `<span>From</span> ${fmtDate(t20M)}<br><span>To</span> ${fmtDate(t20_9M)}`;
+
+  // Box 4: 20.9M → 21M
+  const p4 = durParts(END_DATE - t20_9M);
+  document.getElementById('fb4-dur').textContent  = p4.years;
+  document.getElementById('fb4-unit').textContent = fmtDurLabel(p4);
+  document.getElementById('fb4-dates').innerHTML  =
+    `<span>From</span> ${fmtDate(t20_9M)}<br><span>To</span> ${fmtDate(END_DATE)}`;
+}
+
+// ── Init ─────────────────────────────────────────────────────────
+
+function redrawAll() {
+  resize(); buildX(); buildY(); drawAxes(); drawLines(); drawHalvings();
+}
+
+redrawAll();
+populateFacts();
+window.addEventListener('resize', redrawAll);
+</script>
+</body>
+</html>
